@@ -1,0 +1,8 @@
+target/
+node_modules/
+dist/
+data/
+*.mv.db
+.env
+.idea/
+*.iml
