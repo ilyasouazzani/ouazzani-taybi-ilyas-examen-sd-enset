@@ -1,0 +1,116 @@
+services:
+  axon-server:
+    image: axoniq/axonserver:2024.1.4
+    environment:
+      AXONIQ_AXONSERVER_STANDALONE: "true"
+    ports:
+      - '127.0.0.1:8024:8024'
+      - '127.0.0.1:8124:8124'
+    volumes:
+      - axon-data:/axonserver/data
+      - axon-events:/axonserver/events
+      - axon-log:/axonserver/log
+
+  beneficiary-service:
+    build:
+      context: .
+      args:
+        SERVICE: beneficiary-service
+    restart: on-failure
+    environment:
+      CONFIG_SERVER_URL: http://config-service:8888
+      EUREKA_URL: http://discovery-service:8761/eureka/
+      EUREKA_INSTANCE_PREFER_IP_ADDRESS: "true"
+      AXON_SERVER: axon-server:8124
+    depends_on:
+      - discovery-service
+      - config-service
+      - axon-server
+    volumes:
+      - beneficiary-service-data:/app/data
+
+  transfer-service:
+    build:
+      context: .
+      args:
+        SERVICE: transfer-service
+    restart: on-failure
+    environment:
+      CONFIG_SERVER_URL: http://config-service:8888
+      EUREKA_URL: http://discovery-service:8761/eureka/
+      EUREKA_INSTANCE_PREFER_IP_ADDRESS: "true"
+      AXON_SERVER: axon-server:8124
+    depends_on:
+      - discovery-service
+      - config-service
+      - axon-server
+    volumes:
+      - transfer-service-data:/app/data
+
+  chat-bot-service:
+    build:
+      context: .
+      args:
+        SERVICE: chat-bot-service
+    restart: on-failure
+    environment:
+      CONFIG_SERVER_URL: http://config-service:8888
+      EUREKA_URL: http://discovery-service:8761/eureka/
+      EUREKA_INSTANCE_PREFER_IP_ADDRESS: "true"
+      CHAT_API_KEY: ${OPENAI_API_KEY:-local-api-key-not-configured}
+      CHAT_MODEL: ${CHAT_MODEL:-gpt-4.1-mini}
+      BENEFICIARY_URL: http://beneficiary-service:8081
+      TRANSFER_URL: http://transfer-service:8082
+    depends_on:
+      - discovery-service
+      - config-service
+      - beneficiary-service
+      - transfer-service
+
+  discovery-service:
+    build:
+      context: .
+      args:
+        SERVICE: discovery-service
+    restart: on-failure
+    ports:
+      - '127.0.0.1:8761:8761'
+
+  gateway-service:
+    build:
+      context: .
+      args:
+        SERVICE: gateway-service
+    restart: on-failure
+    environment:
+      CONFIG_SERVER_URL: http://config-service:8888
+      EUREKA_URL: http://discovery-service:8761/eureka/
+      EUREKA_INSTANCE_PREFER_IP_ADDRESS: "true"
+    depends_on:
+      - discovery-service
+      - config-service
+    ports:
+      - '127.0.0.1:8080:8080'
+
+  config-service:
+    build:
+      context: .
+      args:
+        SERVICE: config-service
+    restart: on-failure
+    ports:
+      - '127.0.0.1:8888:8888'
+
+  web:
+    build: ./web
+    depends_on:
+      - gateway-service
+    ports:
+      - '127.0.0.1:3000:80'
+
+volumes:
+  axon-data:
+  axon-events:
+  axon-log:
+  beneficiary-service-data:
+  transfer-service-data:
